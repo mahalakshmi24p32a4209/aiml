@@ -30,6 +30,7 @@ class Resource(Base):
     description = Column(Text, nullable=True)
     drive_url = Column(Text, nullable=False)
     uploaded_by = Column(String(255), nullable=False)  # Firebase UID or email
+    target_type = Column(String(50), nullable=False, default="all")  # all, class
     created_at = Column(
         DateTime(timezone=True),
         nullable=False,
@@ -39,6 +40,7 @@ class Resource(Base):
 
     __table_args__ = (
         Index("idx_resources_search_vector", "search_vector", postgresql_using="gin"),
+        Index("idx_resources_target_type", "target_type"),
     )
 
 
@@ -93,6 +95,7 @@ class Announcement(Base):
     priority = Column(String(50), nullable=False, default="info")  # high, medium, info
     description = Column(Text, nullable=True)  # New class redesign field
     created_by = Column(String(255), ForeignKey("users.id", ondelete="CASCADE"), nullable=True)  # New class redesign field
+    target_type = Column(String(50), nullable=False, default="all")  # all, class
     created_at = Column(
         DateTime(timezone=True),
         nullable=False,
@@ -102,6 +105,7 @@ class Announcement(Base):
 
     __table_args__ = (
         Index("idx_announcements_search_vector", "search_vector", postgresql_using="gin"),
+        Index("idx_announcements_target_type", "target_type"),
     )
 
 
@@ -276,4 +280,53 @@ class PushSubscription(Base):
         onupdate=lambda: datetime.now(timezone.utc),
     )
 
+
+class ResourceTarget(Base):
+    """SQLAlchemy ORM model for resource targeting by class."""
+
+    __tablename__ = "resource_targets"
+
+    id = Column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+        index=True,
+    )
+    resource_id = Column(UUID(as_uuid=True), ForeignKey("resources.id", ondelete="CASCADE"), nullable=False, index=True)
+    class_id = Column(UUID(as_uuid=True), ForeignKey("classes.id", ondelete="CASCADE"), nullable=False, index=True)
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+    __table_args__ = (
+        Index("idx_resource_targets_resource", "resource_id"),
+        Index("idx_resource_targets_class", "class_id"),
+    )
+
+
+class AnnouncementTarget(Base):
+    """SQLAlchemy ORM model for announcement targeting by class."""
+
+    __tablename__ = "announcement_targets"
+
+    id = Column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+        index=True,
+    )
+    announcement_id = Column(UUID(as_uuid=True), ForeignKey("announcements.id", ondelete="CASCADE"), nullable=False, index=True)
+    class_id = Column(UUID(as_uuid=True), ForeignKey("classes.id", ondelete="CASCADE"), nullable=False, index=True)
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+    __table_args__ = (
+        Index("idx_announcement_targets_announcement", "announcement_id"),
+        Index("idx_announcement_targets_class", "class_id"),
+    )
 

@@ -2,7 +2,9 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 ## Getting Started
 
-First, run the development server:
+### Frontend (Next.js)
+
+Run the development server:
 
 ```bash
 npm run dev
@@ -13,9 +15,17 @@ pnpm dev
 # or
 bun dev
 ```
-python -m uvicorn main:app --host 0.0.0.0 --port 8000
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+
+### Backend (FastAPI)
+
+In a separate terminal, run the backend:
+
+```bash
+cd backend
+python -m uvicorn main:app --host 0.0.0.0 --port 8000
+```
 
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
@@ -36,3 +46,28 @@ The easiest way to deploy your Next.js app is to use the [Vercel Platform](https
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
 "# aiml-connect" 
+
+
+
+PS C:\Users\dhanu\OneDrive\Desktop\aiml\aiml> python "c:\Users\dhanu\OneDrive\Desktop\aiml\aiml\backend\generate_vapid_keys.py"
+
+============================================================
+VAPID Keys Generated Successfully!
+============================================================
+
+Add these to your .env file:
+
+VAPID_PUBLIC_KEY=BHj2Eb3wwHcaYcZeKmluiYKd/W9jeKffrvZskH3MxhfdTwRoVTYRgj3ck9j59EO4KX/n0vnvB9NJ9okoWABaT2c=
+VAPID_PRIVATE_KEY=PLHzwBk5JzjgRGzUa2Zef/mXby2moNh6Wj+Ym4EzWvw=
+VAPID_SUBJECT=mailto:notifications@aiml-connect.edu
+
+============================================================
+ℹ️  Key details:
+  Public key length: 65 bytes (should be 65)
+  Private key length: 32 bytes (should be 32)
+============================================================
+⚠️  Keep your VAPID_PRIVATE_KEY secure!
+Do not commit it to version control.
+============================================================
+
+PS C:\Users\dhanu\OneDrive\Desktop\aiml\aiml> 

@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: aiml-backend
+    runtime: docker
+    plan: standard
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        scope: run
+        value: ${{ database.internalConnectionString }}
+      - key: FIREBASE_CREDENTIALS_PATH
+        scope: run
+        value: /app/aiml-department-firebase-adminsdk-fbsvc-092dc92825.json
+
+databases:
+  - name: aiml-postgres
+    databaseName: aiml_db
+    user: aiml_user
+    plan: standard

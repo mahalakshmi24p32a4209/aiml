@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { useNotifications } from "@/contexts/NotificationContext";
 import { Bell } from "lucide-react";
 
@@ -9,6 +10,7 @@ interface NotificationBellProps {
 }
 
 export function NotificationBell({ className = "" }: NotificationBellProps) {
+  const router = useRouter();
   const { isSupported, permission, isSubscribed, loading, error } = useNotifications();
   const [unreadCount, setUnreadCount] = useState(0);
   const [showTooltip, setShowTooltip] = useState(false);
@@ -44,10 +46,14 @@ export function NotificationBell({ className = "" }: NotificationBellProps) {
     return "Notifications not subscribed";
   };
 
+  const handleBellClick = () => {
+    router.push("/notifications/settings");
+  };
+
   return (
     <div className="relative group">
       <button
-        onClick={() => setShowTooltip(!showTooltip)}
+        onClick={handleBellClick}
         className={`relative p-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors ${getStatusColor()} ${className}`}
         aria-label="Notifications"
         disabled={loading}

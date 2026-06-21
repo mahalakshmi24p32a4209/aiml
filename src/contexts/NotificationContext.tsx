@@ -74,6 +74,10 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
             console.log("[Notifications] SW active:", reg.active !== null);
             console.log("[Notifications] SW installing:", reg.installing !== null);
             console.log("[Notifications] SW waiting:", reg.waiting !== null);
+
+            // Wait for service worker to become active
+            await navigator.serviceWorker.ready;
+            console.log("[Notifications] Service Worker is now active and ready");
           } catch (error) {
             console.error("[Notifications] Service Worker registration failed:", error);
             setError(`Service Worker registration failed: ${error instanceof Error ? error.message : String(error)}`);
@@ -86,10 +90,14 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
 
         // Check if already subscribed
         if (currentPermission === "granted" && "serviceWorker" in navigator) {
-          const subscription = await navigator.serviceWorker.ready.then(
-            (reg) => reg.pushManager.getSubscription()
-          );
-          setIsSubscribed(!!subscription);
+          try {
+            const subscription = await navigator.serviceWorker.ready.then(
+              (reg) => reg.pushManager.getSubscription()
+            );
+            setIsSubscribed(!!subscription);
+          } catch (err) {
+            console.error("[Notifications] Error checking existing subscription:", err);
+          }
         }
 
         setLoading(false);
@@ -158,7 +166,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
       // Subscribe to push notifications
       const subscription = await sw.pushManager.subscribe({
         userVisibleOnly: options.userVisibleOnly ?? true,
-        applicationServerKey: urlBase64ToUint8Array(vapid_public_key),
+        applicationServerKey: urlBase64ToUint8Array(vapid_public_key) as BufferSource,
       });
 
       // Send subscription to backend with authentication
@@ -306,7 +314,7 @@ export function useNotifications() {
 }
 
 // Utility functions
-function urlBase64ToUint8Array(base64String: string): Uint8Array {
+function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
   const base64 = (base64String + padding)
     .replace(/\-/g, "+")

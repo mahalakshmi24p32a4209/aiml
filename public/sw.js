@@ -54,6 +54,7 @@ self.addEventListener("activate", (event) => {
  */
 self.addEventListener("push", (event) => {
   console.log("[SW] Push notification received");
+  console.log("[SW] Event data exists:", !!event.data);
 
   let notificationData = {
     title: "AIML Connect",
@@ -70,39 +71,63 @@ self.addEventListener("push", (event) => {
   if (event.data) {
     try {
       const data = event.data.json();
+      console.log("[SW] Successfully parsed push data:", JSON.stringify(data));
       notificationData = {
         ...notificationData,
         ...data,
       };
-      console.log("[SW] Parsed notification data:", data);
+      console.log("[SW] Final notification data:", JSON.stringify(notificationData));
     } catch (error) {
-      console.error("[SW] Failed to parse push data:", error);
-      notificationData.body = event.data.text();
+      console.error("[SW] Failed to parse push data as JSON:", error);
+      try {
+        const text = event.data.text();
+        console.log("[SW] Push data as text:", text);
+        notificationData.body = text;
+      } catch (textError) {
+        console.error("[SW] Failed to read push data as text:", textError);
+      }
     }
+  } else {
+    console.warn("[SW] No event data received in push event");
   }
 
-  // Show the notification
+  // Show the notification with error handling
   event.waitUntil(
-    self.registration.showNotification(notificationData.title, {
-      body: notificationData.body,
-      icon: notificationData.icon,
-      badge: notificationData.badge,
-      tag: notificationData.tag,
-      data: notificationData.data || {},
-      requireInteraction: false,
-      vibrate: [200, 100, 200],
-      actions: [
-        {
-          action: "open",
-          title: "Open",
+    Promise.resolve()
+      .then(() => {
+        console.log("[SW] Calling showNotification with:", notificationData.title);
+        return self.registration.showNotification(notificationData.title, {
+          body: notificationData.body,
+          icon: notificationData.icon,
+          badge: notificationData.badge,
+          tag: notificationData.tag,
+          data: notificationData.data || {},
+          requireInteraction: false,
+          vibrate: [200, 100, 200],
+          actions: [
+            {
+              action: "open",
+              title: "Open",
+              icon: "/icon-192x192.png",
+            },
+            {
+              action: "close",
+              title: "Close",
+            },
+          ],
+        });
+      })
+      .then(() => {
+        console.log("[SW] Notification displayed successfully");
+      })
+      .catch((error) => {
+        console.error("[SW] Error displaying notification:", error);
+        // Fallback: show a basic notification
+        return self.registration.showNotification("AIML Connect", {
+          body: "You have a new notification",
           icon: "/icon-192x192.png",
-        },
-        {
-          action: "close",
-          title: "Close",
-        },
-      ],
-    })
+        });
+      })
   );
 });
 

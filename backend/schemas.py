@@ -14,8 +14,10 @@ class ResourceCreate(BaseModel):
     tags: List[str] = []
     description: Optional[str] = None
     drive_url: str
-    class_ids: List[UUID] = []
-    share_to_all: bool = False
+    target_type: str = "all"  # all, class
+    class_ids: List[UUID] = []  # Required if target_type='class'
+    # Legacy support for backward compatibility
+    share_to_all: Optional[bool] = None
 
     @field_validator("title")
     @classmethod
@@ -23,6 +25,13 @@ class ResourceCreate(BaseModel):
         if not v.strip():
             raise ValueError("Title cannot be empty")
         return v.strip()
+
+    @field_validator("target_type")
+    @classmethod
+    def validate_target_type(cls, v: str) -> str:
+        if v not in ["all", "class"]:
+            raise ValueError("target_type must be 'all' or 'class'")
+        return v
 
     @field_validator("drive_url")
     @classmethod
@@ -55,6 +64,15 @@ class ResourceUpdate(BaseModel):
     tags: Optional[List[str]] = None
     description: Optional[str] = None
     drive_url: Optional[str] = None
+    target_type: Optional[str] = None
+    class_ids: Optional[List[UUID]] = None
+
+    @field_validator("target_type")
+    @classmethod
+    def validate_target_type(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None and v not in ["all", "class"]:
+            raise ValueError("target_type must be 'all' or 'class'")
+        return v
 
 
 class ResourceOut(BaseModel):
@@ -153,8 +171,24 @@ class AnnouncementCreate(BaseModel):
     body: Optional[str] = ""
     description: Optional[str] = None
     priority: Optional[str] = "info"  # high, medium, info
-    class_ids: List[UUID] = []
-    share_to_all: bool = False
+    target_type: str = "all"  # all, class
+    class_ids: List[UUID] = []  # Required if target_type='class'
+    # Legacy support for backward compatibility
+    share_to_all: Optional[bool] = None
+
+    @field_validator("target_type")
+    @classmethod
+    def validate_target_type(cls, v: str) -> str:
+        if v not in ["all", "class"]:
+            raise ValueError("target_type must be 'all' or 'class'")
+        return v
+
+    @field_validator("priority")
+    @classmethod
+    def validate_priority(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None and v not in ["high", "medium", "info"]:
+            raise ValueError("priority must be 'high', 'medium', or 'info'")
+        return v
 
 
 class AnnouncementUpdate(BaseModel):
@@ -164,6 +198,22 @@ class AnnouncementUpdate(BaseModel):
     body: Optional[str] = None
     description: Optional[str] = None
     priority: Optional[str] = None
+    target_type: Optional[str] = None
+    class_ids: Optional[List[UUID]] = None
+
+    @field_validator("target_type")
+    @classmethod
+    def validate_target_type(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None and v not in ["all", "class"]:
+            raise ValueError("target_type must be 'all' or 'class'")
+        return v
+
+    @field_validator("priority")
+    @classmethod
+    def validate_priority(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None and v not in ["high", "medium", "info"]:
+            raise ValueError("priority must be 'high', 'medium', or 'info'")
+        return v
 
 
 class AnnouncementOut(BaseModel):

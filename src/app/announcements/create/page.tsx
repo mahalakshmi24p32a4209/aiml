@@ -7,6 +7,7 @@ import { useRole } from "@/hooks/useRole";
 import api from "@/lib/api";
 import Link from "next/link";
 import { ArrowLeft, Megaphone } from "lucide-react";
+import ClassSelector from "@/components/ClassSelector";
 
 export default function CreateAnnouncementPage() {
   const { role, loading: roleLoading, isFaculty, isAdmin } = useRole();
@@ -26,6 +27,8 @@ export default function CreateAnnouncementPage() {
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [priority, setPriority] = useState("info");
+  const [targetType, setTargetType] = useState<"all" | "class">("all");
+  const [selectedClasses, setSelectedClasses] = useState<string[]>([]);
 
   // UI state
   const [submitting, setSubmitting] = useState(false);
@@ -40,12 +43,20 @@ export default function CreateAnnouncementPage() {
       return;
     }
 
+    // Validate audience selection
+    if (targetType === "class" && selectedClasses.length === 0) {
+      setError("Please select at least one class for targeted announcement.");
+      return;
+    }
+
     setSubmitting(true);
     try {
       const payload = {
         title: title.trim(),
         body: body.trim(),
         priority,
+        target_type: targetType,
+        class_ids: targetType === "class" ? selectedClasses : [],
       };
 
       await api.post("/announcements", payload);
@@ -152,6 +163,53 @@ export default function CreateAnnouncementPage() {
                 required
                 className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-sm text-slate-855 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 transition-all resize-y"
               />
+            </div>
+
+            {/* Audience Selection */}
+            <div className="space-y-3">
+              <label htmlFor="audience" className="block text-xs font-bold text-slate-500 dark:text-slate-450 uppercase tracking-wider">
+                Who should receive this announcement? <span className="text-red-500">*</span>
+              </label>
+              <div className="space-y-2.5">
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTargetType("all");
+                      setSelectedClasses([]);
+                    }}
+                    className={`flex-1 h-10 px-4 rounded-xl border-2 text-sm font-semibold transition-all ${
+                      targetType === "all"
+                        ? "border-indigo-500 bg-indigo-50 dark:bg-indigo-950/20 text-indigo-700 dark:text-indigo-300"
+                        : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600"
+                    }`}
+                  >
+                    All Classes
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTargetType("class")}
+                    className={`flex-1 h-10 px-4 rounded-xl border-2 text-sm font-semibold transition-all ${
+                      targetType === "class"
+                        ? "border-indigo-500 bg-indigo-50 dark:bg-indigo-950/20 text-indigo-700 dark:text-indigo-300"
+                        : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600"
+                    }`}
+                  >
+                    Select Classes
+                  </button>
+                </div>
+
+                {/* Class Selector - Only show when "Select Classes" is chosen */}
+                {targetType === "class" && (
+                  <div className="pt-2">
+                    <ClassSelector
+                      value={selectedClasses}
+                      onChange={setSelectedClasses}
+                      placeholder="Choose classes to notify..."
+                    />
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Actions */}

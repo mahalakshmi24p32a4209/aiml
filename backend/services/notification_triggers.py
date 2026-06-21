@@ -22,6 +22,7 @@ class NotificationTriggers:
         resource_title: str,
         resource_subject: str,
         resource_unit: str,
+        target_type: str = "all",
         class_ids: list = None,
     ) -> int:
         """Send notification when a new resource is uploaded"""
@@ -30,8 +31,8 @@ class NotificationTriggers:
         action_url = f"/resources/{resource_id}"
 
         try:
-            if class_ids:
-                # Notify only class members
+            if target_type == "class" and class_ids:
+                # Notify only members of targeted classes
                 total_sent = 0
                 for class_id in class_ids:
                     sent = push_service.notify_class_members(
@@ -45,7 +46,7 @@ class NotificationTriggers:
                     total_sent += sent
                 return total_sent
             else:
-                # Notify all users
+                # Notify all users (target_type='all')
                 return push_service.notify_all_users(
                     db=db,
                     title=title,
@@ -63,6 +64,7 @@ class NotificationTriggers:
         announcement_id: str,
         announcement_title: str,
         announcement_priority: str,
+        target_type: str = "all",
         class_ids: list = None,
     ) -> int:
         """Send notification when a new announcement is posted"""
@@ -77,8 +79,8 @@ class NotificationTriggers:
         action_url = f"/announcements/{announcement_id}"
 
         try:
-            if class_ids:
-                # Notify only class members
+            if target_type == "class" and class_ids:
+                # Notify only members of targeted classes
                 total_sent = 0
                 for class_id in class_ids:
                     sent = push_service.notify_class_members(
@@ -92,7 +94,7 @@ class NotificationTriggers:
                     total_sent += sent
                 return total_sent
             else:
-                # Notify all users
+                # Notify all users (target_type='all')
                 return push_service.notify_all_users(
                     db=db,
                     title=title,

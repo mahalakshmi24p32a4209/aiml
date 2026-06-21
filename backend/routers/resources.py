@@ -9,6 +9,7 @@ import schemas
 from app.core.security import verify_firebase_token
 from app.core.dependencies import get_current_user, require_faculty
 from services.notification_triggers import NotificationTriggers
+from services.visibility_service import VisibilityService
 
 router = APIRouter(prefix="/resources", tags=["resources"])
 
@@ -22,10 +23,11 @@ def get_resources(
     unit: Optional[str] = Query(None, description="Filter by unit"),
     db: Session = Depends(get_db),
     # Any authenticated user (including student) can read resources
-    current_user: Dict[str, Any] = Depends(verify_firebase_token),
+    current_user: models.User = Depends(get_current_user),
 ):
-    """List resources with search, filtering, and pagination."""
-    query = db.query(models.Resource)
+    """List resources with visibility filtering, search, and pagination."""
+    # Start with visibility-filtered query
+    query = VisibilityService.get_visible_resources_query(db, current_user)
 
     # Apply search filter
     if q:
@@ -61,9 +63,9 @@ def get_resources(
 def get_resource(
     id: str,
     db: Session = Depends(get_db),
-    current_user: Dict[str, Any] = Depends(verify_firebase_token),
+    current_user: models.User = Depends(get_current_user),
 ):
-    """Retrieve details of a single resource by ID."""
+    """Retrieve details of a single resource by ID (with visibility check)."""
     resource = db.query(models.Resource).filter(models.Resource.id == id).first()
     if not resource:
         raise HTTPException(
@@ -71,9 +73,18 @@ def get_resource(
             detail="Resource not found"
         )
     
+    # Check visibility
+    visible_query = VisibilityService.get_visible_resources_query(db, current_user)
+    visible_resource = visible_query.filter(models.Resource.id == id).first()
+    if not visible_resource:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You don't have access to this resource"
+        )
+    
     # Log activity
     activity = models.UserActivity(
-        user_id=current_user.get("uid"),
+        user_id=current_user.id,
         action=f"Viewed Resource: {resource.title}"
     )
     db.add(activity)
@@ -90,7 +101,48 @@ def create_resource(
     # Faculty/Admin only (validated by @require_faculty() decorator on current_user)
     current_user: models.User = Depends(get_current_user),
 ):
-    """Create a new study resource and map it to classes."""
+    """Create a new study resource with audience targeting."""
+    # Determine target_type (handle legacy share_to_all parameter)
+    target_type = resource_in.target_type
+    if resource_in.share_to_all is not None:
+        target_type = "all" if resource_in.share_to_all else "class"
+    
+    # Validate that if target_type is 'class', class_ids must not be empty
+    if target_type == "class" and not resource_in.class_ids:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="class_ids must be provided when target_type is 'class'"
+        )
+    
+    # Determine which classes to target
+    if target_type == "all":
+        # If targeting all, verify they have permission (admin can, faculty cannot)
+        if current_user.role != models.UserRole.admin:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only admins can share resources to all classes"
+            )
+        class_ids = []
+    else:
+        # Targeting specific classes
+        class_ids = resource_in.class_ids
+        
+        # If faculty (not admin), verify they can only select their own classes
+        if current_user.role != models.UserRole.admin:
+            # Get faculty's classes
+            faculty_classes = db.query(models.Class).filter(
+                models.Class.faculty_name == current_user.name
+            ).all()
+            faculty_class_ids = {str(c.id) for c in faculty_classes}
+            
+            # Verify all requested class_ids are in faculty's classes
+            for class_id in class_ids:
+                if str(class_id) not in faculty_class_ids:
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail=f"You can only share resources to your own classes"
+                    )
+    
     new_resource = models.Resource(
         title=resource_in.title,
         subject=resource_in.subject,
@@ -98,20 +150,24 @@ def create_resource(
         tags=resource_in.tags,
         description=resource_in.description,
         drive_url=resource_in.drive_url,
-        uploaded_by=current_user.email,  # Associate with faculty email
+        uploaded_by=current_user.email,
+        target_type=target_type,
     )
     db.add(new_resource)
     db.commit()
     db.refresh(new_resource)
     
-    # Map to classes
-    if resource_in.share_to_all:
-        classes = db.query(models.Class).all()
-        class_ids = [c.id for c in classes]
-    else:
-        class_ids = resource_in.class_ids
-
-    for cid in class_ids:
+    # Create ResourceTarget entries for specific classes (if target_type='class')
+    if target_type == "class":
+        for class_id in class_ids:
+            target = models.ResourceTarget(
+                resource_id=new_resource.id,
+                class_id=class_id,
+            )
+            db.add(target)
+    
+    # Legacy: also create ResourceClass entries for backward compatibility
+    for cid in (class_ids if target_type == "class" else []):
         rc = models.ResourceClass(resource_id=new_resource.id, class_id=cid)
         db.add(rc)
         
@@ -132,6 +188,7 @@ def create_resource(
         resource_title=new_resource.title,
         resource_subject=new_resource.subject,
         resource_unit=new_resource.unit,
+        target_type=target_type,
         class_ids=class_ids
     )
     
@@ -162,8 +219,55 @@ def update_resource(
             detail="You are only authorized to update resources you uploaded"
         )
 
-    # Apply partial updates
-    update_data = resource_in.model_dump(exclude_unset=True)
+    # Handle target_type and class_ids updates
+    if resource_in.target_type is not None:
+        # Validate target_type change
+        if resource_in.target_type == "class" and not resource_in.class_ids:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="class_ids must be provided when target_type is 'class'"
+            )
+        
+        # Check permissions for target_type='all'
+        if resource_in.target_type == "all" and not is_admin:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only admins can change target_type to 'all'"
+            )
+        
+        resource.target_type = resource_in.target_type
+    
+    # Handle class_ids updates
+    if resource_in.class_ids is not None:
+        # Verify permissions if faculty
+        if not is_admin:
+            faculty_classes = db.query(models.Class).filter(
+                models.Class.faculty_name == current_user.name
+            ).all()
+            faculty_class_ids = {str(c.id) for c in faculty_classes}
+            
+            for class_id in resource_in.class_ids:
+                if str(class_id) not in faculty_class_ids:
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail=f"You can only update resources to your own classes"
+                    )
+        
+        # Delete existing targets
+        db.query(models.ResourceTarget).filter(
+            models.ResourceTarget.resource_id == resource.id
+        ).delete()
+        
+        # Create new targets
+        for class_id in resource_in.class_ids:
+            target = models.ResourceTarget(
+                resource_id=resource.id,
+                class_id=class_id,
+            )
+            db.add(target)
+    
+    # Apply other partial updates
+    update_data = resource_in.model_dump(exclude_unset=True, exclude={"target_type", "class_ids"})
     for field, value in update_data.items():
         setattr(resource, field, value)
 

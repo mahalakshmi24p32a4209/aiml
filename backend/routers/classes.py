@@ -14,7 +14,7 @@ router = APIRouter(prefix="/classes", tags=["classes"])
 @router.get("", response_model=schemas.ClassListResponse)
 def get_classes(
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user)
+    current_user: models.User = Depends(get_current_user),
 ):
     """
     List all classes. Admins see all classes. 
@@ -23,6 +23,7 @@ def get_classes(
     if current_user.role == models.UserRole.admin:
         classes = db.query(models.Class).all()
     else:
+        # Non-admin: only see classes they're members of
         classes = db.query(models.Class).join(
             models.ClassMember, models.Class.id == models.ClassMember.class_id
         ).filter(models.ClassMember.user_id == current_user.id).all()
@@ -33,8 +34,39 @@ def get_classes(
         c_out = schemas.ClassOut.model_validate(c)
         c_out.member_count = m_count
         res_items.append(c_out)
-        
+    
+    print(f"[DEBUG] User {current_user.email} ({current_user.role}): fetched {len(res_items)} classes")
     return {"items": res_items, "total": len(res_items)}
+
+
+@router.get("/debug/my-memberships", response_model=dict)
+def get_my_class_memberships(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    """
+    Debug endpoint: Show which classes the current user is enrolled in
+    """
+    memberships = db.query(models.ClassMember).filter(
+        models.ClassMember.user_id == current_user.id
+    ).all()
+    
+    membership_data = []
+    for m in memberships:
+        cls = db.query(models.Class).filter(models.Class.id == m.class_id).first()
+        membership_data.append({
+            "class_id": str(m.class_id),
+            "class_name": cls.class_name if cls else "N/A",
+            "role": m.role_in_class,
+        })
+    
+    return {
+        "user_id": current_user.id,
+        "user_email": current_user.email,
+        "user_role": str(current_user.role),
+        "total_memberships": len(memberships),
+        "memberships": membership_data,
+    }
 
 
 @router.post("", response_model=schemas.ClassOut, status_code=status.HTTP_201_CREATED)
